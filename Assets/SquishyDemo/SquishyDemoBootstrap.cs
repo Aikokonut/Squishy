@@ -1,25 +1,21 @@
 using UnityEngine;
 
-/// <summary>
-/// Drop this on an empty GameObject in an empty scene and Press Play.
-/// Assign Source Sprite in Inspector to texture the toy.
-/// </summary>
 public class SquishyDemoBootstrap : MonoBehaviour
 {
 	[Header("Toy")]
 	[SerializeField] Sprite sourceSprite;
-	[SerializeField] int pointCount = 16;
+	[SerializeField] int pointCount = 32; // Tăng lên 32 để viền mượt hơn
 	[SerializeField] float toyRadius = 1.15f;
 	[SerializeField] Vector2 toySpawn = new Vector2(0f, 0.5f);
-	[SerializeField] float shapeSpringK = 18f;
-	[SerializeField] float pressure = 0.6f;
-	[SerializeField] float edgeFrequency = 7f;
+	[SerializeField] float shapeSpringK = 32f;
+	[SerializeField] float pressure = 0.5f;
+	[SerializeField] float edgeFrequency = 16f;
 
 	[Header("Shape Source")]
 	[SerializeField] bool useSpritePhysicsShape = false;
 	[SerializeField] bool useRuntimeAlphaShape = true;
 	[SerializeField, Range(0.01f, 0.99f)] float alphaThreshold = 0.12f;
-	[SerializeField] int alphaScanStep = 2;
+	[SerializeField] int alphaScanStep = 1; // Đổi thành 1 để lấy nét vuông vức
 
 	[Header("Sticky")]
 	[SerializeField] bool enableSticky = true;
@@ -37,9 +33,7 @@ public class SquishyDemoBootstrap : MonoBehaviour
 
 	void Start()
 	{
-		if (spawned)
-			return;
-
+		if (spawned) return;
 		SetupCamera();
 		SetupBounds();
 		SetupToy();
@@ -103,11 +97,8 @@ public class SquishyDemoBootstrap : MonoBehaviour
 		toy = toyGo.AddComponent<SquishySoftBody>();
 		toy.ConfigureForDemo(pointCount, toyRadius, shapeSpringK, pressure, edgeFrequency);
 		toy.ConfigureShapeSource(useSpritePhysicsShape, useRuntimeAlphaShape, alphaThreshold, alphaScanStep);
-		if (sourceSprite != null)
-			toy.SetSprite(sourceSprite);
+		if (sourceSprite != null) toy.SetSprite(sourceSprite);
 		toy.Build();
-		if (sourceSprite != null)
-			toy.SetSprite(sourceSprite);
 
 		if (enableSticky)
 		{
@@ -133,9 +124,7 @@ public class SquishyDemoBootstrap : MonoBehaviour
 
 	void OnGUI()
 	{
-		if (!showHint)
-			return;
-
+		if (!showHint) return;
 		const float pad = 12f;
 		GUI.color = Color.white;
 		GUI.Label(new Rect(pad, pad, 640f, 110f),

@@ -42,6 +42,8 @@ public class SquishyFingerDrag : MonoBehaviour
 		public Mode mode;
 		public Vector2 startPos;
 		public Vector2 currentPos;
+		public Vector2 lastPos;
+		public Vector2 fingerVel;
 		public Vector2 smoothPos;
 		public Vector2 smoothVel;
 		public Rigidbody2D fingerRb;
@@ -143,7 +145,16 @@ public class SquishyFingerDrag : MonoBehaviour
 		for (int i = 0; i < grabs.Length; i++)
 		{
 			FingerGrab g = grabs[i];
-			if (!g.active || g.mode != Mode.Drag)
+			if (!g.active)
+				continue;
+
+			if (g.mode == Mode.Press)
+			{
+				body.ApplyShearForce(g.currentPos, g.fingerVel, pressRadius, pressStrength);
+				continue;
+			}
+
+			if (g.mode != Mode.Drag)
 				continue;
 
 			g.fingerRb.MovePosition(g.smoothPos);
@@ -222,6 +233,8 @@ public class SquishyFingerDrag : MonoBehaviour
 		slot.mode = Mode.Press;
 		slot.startPos = worldPos;
 		slot.currentPos = worldPos;
+		slot.lastPos = worldPos;
+		slot.fingerVel = Vector2.zero;
 		slot.smoothPos = worldPos;
 		slot.smoothVel = Vector2.zero;
 		slot.fingerRb.position = worldPos;
@@ -238,6 +251,9 @@ public class SquishyFingerDrag : MonoBehaviour
 		if (g == null)
 			return;
 
+		float dt = Mathf.Max(Time.deltaTime, 0.0001f);
+		g.fingerVel = (worldPos - g.lastPos) / dt;
+		g.lastPos = worldPos;
 		g.currentPos = worldPos;
 
 		if (g.mode == Mode.Press)
