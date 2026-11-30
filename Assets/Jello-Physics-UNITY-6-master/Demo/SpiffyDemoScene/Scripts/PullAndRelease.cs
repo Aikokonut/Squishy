@@ -1,50 +1,4 @@
-﻿/*/*
-Copyright (c) 2014 David Stier
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-
-
-******Jello Physics was born out of Walabers JellyPhysics. As such, the JellyPhysics license has been include.
-******The original JellyPhysics library may be downloaded at http://walaber.com/wordpress/?p=85.
-
-
-Copyright (c) 2007 Walaber
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-*/
-
+﻿
 using UnityEngine;
 using System.Collections;
 using System.Collections.Generic;
@@ -54,7 +8,7 @@ using System.Collections.Generic;
 /// This class takes input and manipulates a JelloBody based on the options selected.
 /// The general effect is to pull back a point, releasing it, and applying force accordingly.
 /// </summary>
-public class PullAndRelease : MonoBehaviour 
+public class PullAndRelease : MonoBehaviour
 {
 	/// <summary>
 	/// The body to be affected this script.
@@ -127,7 +81,7 @@ public class PullAndRelease : MonoBehaviour
 	/// </summary>
 	private int numAirJumpsPreformed = 0;
 
-	public enum JumpState { WaitingForFirstJump, AirJumping, FirstJumpOccured, Unable};
+	public enum JumpState { WaitingForFirstJump, AirJumping, FirstJumpOccured, Unable };
 
 	/// <summary>
 	/// The state of the jump.
@@ -174,14 +128,14 @@ public class PullAndRelease : MonoBehaviour
 	void OnGUI()
 	{
 		//reset the scene.
-		if (GUI.Button (new Rect( 10, 60, 75, 50 ), "Reset")) 
+		if (GUI.Button(new Rect(10, 60, 75, 50), "Reset"))
 		{
-			Application.LoadLevel (0);
+			Application.LoadLevel(0);
 		}
 	}
 
 	// Use this for initialization
-	void Start () 
+	void Start()
 	{
 		//cache the body
 		body = GetComponent<JelloSpringBody>();
@@ -189,22 +143,22 @@ public class PullAndRelease : MonoBehaviour
 		//subscribe to the JelloCollisionEvent delegate.
 		body.JelloCollisionEvent += ProcessCollisionEvent;
 	}
-	
+
 	// Update is called once per frame
-	void Update () 
+	void Update()
 	{
-		if(!pulling && Input.GetMouseButtonDown(0))
+		if (!pulling && Input.GetMouseButtonDown(0))
 		{
 			//ground and air jump logic.
 
 			//if body must be grounded to jump
-			if(requireGrounded) 
+			if (requireGrounded)
 			{
 				//if body is currently not grounded
-				if(!grounded) 
+				if (!grounded)
 				{
 					//first jump occured or am currently air jumping and havnet performed the max number of air jumps
-					if((jumpState == JumpState.FirstJumpOccured || jumpState == JumpState.AirJumping) && numAirJumpsPreformed < numAirJumps)
+					if ((jumpState == JumpState.FirstJumpOccured || jumpState == JumpState.AirJumping) && numAirJumpsPreformed < numAirJumps)
 					{
 						jumpState = JumpState.AirJumping; //i am air jumping
 						numAirJumpsPreformed++; //increase the number of air jumps performed
@@ -248,10 +202,10 @@ public class PullAndRelease : MonoBehaviour
 		bool waitingForNewGrab = false;
 
 		//keep processing the pull as long as the mouse button is depressed.
-		while(Input.GetMouseButton(0))
+		while (Input.GetMouseButton(0))
 		{
-//			if(requireGrounded && !grounded)
-//				break;
+			//			if(requireGrounded && !grounded)
+			//				break;
 
 			//wake up the body if its being grabbed.
 			body.IsAwake = true;
@@ -260,10 +214,10 @@ public class PullAndRelease : MonoBehaviour
 			mousePosInWorld = Camera.main.ScreenToWorldPoint(Input.mousePosition);
 
 			//If our mouse position is outside of the body's transformed base shape
-			if(!JelloShapeTools.Contains(body.Shape.EdgeVertices, body.transform.InverseTransformPoint(mousePosInWorld)))
+			if (!JelloShapeTools.Contains(body.Shape.EdgeVertices, body.transform.InverseTransformPoint(mousePosInWorld)))
 			{
 				//if our mouse position was inside of the base shape last step, grab a new point mass.
-				if(waitingForNewGrab)
+				if (waitingForNewGrab)
 				{
 					GrabPointMass();
 					waitingForNewGrab = false;
@@ -274,18 +228,18 @@ public class PullAndRelease : MonoBehaviour
 				Vector2 ptGlobal = (Vector2)body.transform.TransformPoint(pt);
 
 				//if we want the body to rotate to align with the pull
-				if(rotate)
+				if (rotate)
 				{
 					//find the difference in angle between the two vector
-					Vector2 dir1 = mousePosInWorld - body.Position; 																						//body position to mouse position
-					Vector2 dir2 = (Vector2)body.transform.TransformPoint(body.Shape.EdgeVertices[pmIndex]) - body.Position; 	//body position to xformed base shape position
+					Vector2 dir1 = mousePosInWorld - body.Position;                                                                                         //body position to mouse position
+					Vector2 dir2 = (Vector2)body.transform.TransformPoint(body.Shape.EdgeVertices[pmIndex]) - body.Position;    //body position to xformed base shape position
 					float ang = Vector2.Angle(dir1, dir2);
 
 					//correct our body angle only a bit at a time for smooth rotations.
 					ang = Mathf.Clamp(ang, 0f, ang * rotateSpeed * Time.fixedDeltaTime);
-					
-					if(JelloVectorTools.CrossProduct(dir1, dir2) < 0f)
-						ang *=  -1f;
+
+					if (JelloVectorTools.CrossProduct(dir1, dir2) < 0f)
+						ang *= -1f;
 					body.Angle -= ang;
 				}
 				else
@@ -294,7 +248,7 @@ public class PullAndRelease : MonoBehaviour
 
 					//find the two shape positions next to our selected shape position.
 					Vector2 prev = body.Shape.EdgeVertices[pmIndex > 0 ? pmIndex - 1 : body.Shape.EdgeVertexCount - 1];
-					Vector2 next = body.Shape.EdgeVertices[pmIndex + 1 < body.Shape.EdgeVertexCount ? pmIndex + 1: 0];
+					Vector2 next = body.Shape.EdgeVertices[pmIndex + 1 < body.Shape.EdgeVertexCount ? pmIndex + 1 : 0];
 
 					//vectors to/from adjacent ponts
 					Vector2 fromPrev = pt - prev;
@@ -309,14 +263,14 @@ public class PullAndRelease : MonoBehaviour
 					//convert to global coordinates
 					ptNorm = (Vector2)body.transform.TransformDirection(ptNorm);
 					//find the angle between the our mouse and the bisector.
-					float ang = Vector2.Angle (ptNorm, mousePosInWorld - ptGlobal);
+					float ang = Vector2.Angle(ptNorm, mousePosInWorld - ptGlobal);
 
 					//if we exceed the constraint of the cone.
-					if(ang > coneAngle * 0.5f) //0.5 because the bisector cuts the cone angle in half.
+					if (ang > coneAngle * 0.5f) //0.5 because the bisector cuts the cone angle in half.
 					{
 						//find the vector representing the edge of the cone
 						Vector2 limitVector;
-						if(JelloVectorTools.CrossProduct (ptNorm, mousePosInWorld - ptGlobal) < 0f )//which side of the bisector are we on
+						if (JelloVectorTools.CrossProduct(ptNorm, mousePosInWorld - ptGlobal) < 0f)//which side of the bisector are we on
 							limitVector = JelloVectorTools.rotateVector(ptNorm, -coneAngle * 0.5f);
 						else
 							limitVector = JelloVectorTools.rotateVector(ptNorm, coneAngle * 0.5f);
@@ -328,10 +282,10 @@ public class PullAndRelease : MonoBehaviour
 
 				//how far away from xformed base shape position we are.
 				pullBackDistance = (mousePosInWorld - ptGlobal).sqrMagnitude;
-				if(pullBackDistance != 0f)
+				if (pullBackDistance != 0f)
 				{
 					//if we exceed the max pullback, set to the max pullback.
-					if(pullBackDistance > maxPullBack * maxPullBack)
+					if (pullBackDistance > maxPullBack * maxPullBack)
 					{
 						mousePosInWorld = ptGlobal + (mousePosInWorld - ptGlobal).normalized * maxPullBack; // still do this when angle is not right.
 						pullBackDistance = maxPullBack * maxPullBack;
@@ -340,14 +294,14 @@ public class PullAndRelease : MonoBehaviour
 
 				//explicitly set the selected pointmass position and velocity.
 				pointmass.Position = mousePosInWorld;
-				pointmass.velocity = Vector2.zero;	
+				pointmass.velocity = Vector2.zero;
 			}
 			else//our mouse is down, but is inside the perimeter of the body.
 			{
 				ReleasePointMass();//release the selected point mass and restore its ajacent point masses
 				waitingForNewGrab = true;//wait for a new grab. would occur if the mouse was dragged outside of the body again. 
 			}
-				
+
 			//keep the body still while being pulled.
 			body.Position = position;
 
@@ -369,7 +323,7 @@ public class PullAndRelease : MonoBehaviour
 	{
 		//i am now pulling the body.
 		pulling = true;
-	
+
 		//clear old values from last pull
 		adjacentPointMasses.Clear();
 		oldMultipliers.Clear();
@@ -381,58 +335,58 @@ public class PullAndRelease : MonoBehaviour
 		mousePosInWorld = Camera.main.ScreenToWorldPoint(Input.mousePosition);
 		pmIndex = body.getClosestPointMass(mousePosInWorld, false); //only grab edge point masses
 		pointmass = body.getEdgePointMass(pmIndex);
-		oldMultipliers.Add (pointmass.shapeMatchingMultiplier);
+		oldMultipliers.Add(pointmass.shapeMatchingMultiplier);
 		pointmass.shapeMatchingMultiplier = 0f;
-		adjacentPointMasses.Add (pointmass);
+		adjacentPointMasses.Add(pointmass);
 
 		//Set the body to kinematic to keep it in place while pulling.
-		body.IsKinematic = true; 
-		
+		body.IsKinematic = true;
+
 		int adjIndex = 0;
 		int numFromStart = 0;
 		//grab adjacent point masses further in the array.
-		for(int i = pmIndex; i < pmIndex + numAdjacentPoints; i++)
+		for (int i = pmIndex; i < pmIndex + numAdjacentPoints; i++)
 		{
 			adjIndex = i > body.EdgePointMassCount - 1 ? i - body.EdgePointMassCount : i;
-			
-			if(adjIndex > body.EdgePointMassCount - 1 || adjacentPointMasses.Contains(body.getEdgePointMass(adjIndex)))
+
+			if (adjIndex > body.EdgePointMassCount - 1 || adjacentPointMasses.Contains(body.getEdgePointMass(adjIndex)))
 				continue;
 
 			//cache the point mass info and modify the shape matching values by how close it is to the grabbed point mass
-			adjacentPointMasses.Add (body.getEdgePointMass(adjIndex));
+			adjacentPointMasses.Add(body.getEdgePointMass(adjIndex));
 			oldMultipliers.Add(body.getEdgePointMass(adjIndex).shapeMatchingMultiplier);
 			numFromStart++;
 			body.getEdgePointMass(adjIndex).shapeMatchingMultiplier = numFromStart / (numAdjacentPoints + 1 + adjacentDropoff);
 		}
 		numFromStart = 0;
 		//grab adjacent point masses before the current index in the array.
-		for(int i = pmIndex; i > pmIndex - numAdjacentPoints; i--)
+		for (int i = pmIndex; i > pmIndex - numAdjacentPoints; i--)
 		{
-			adjIndex = i < 0 ? i + body.EdgePointMassCount: i;
-			if(adjIndex < 0 || adjacentPointMasses.Contains(body.getEdgePointMass(adjIndex)))
+			adjIndex = i < 0 ? i + body.EdgePointMassCount : i;
+			if (adjIndex < 0 || adjacentPointMasses.Contains(body.getEdgePointMass(adjIndex)))
 				continue;
 
 			//cache the point mass info and modify the shape matching values by how close it is to the grabbed point mass
-			adjacentPointMasses.Add (body.getEdgePointMass(adjIndex));
+			adjacentPointMasses.Add(body.getEdgePointMass(adjIndex));
 			oldMultipliers.Add(body.getEdgePointMass(adjIndex).shapeMatchingMultiplier);
 			numFromStart++;
 			body.getEdgePointMass(adjIndex).shapeMatchingMultiplier = numFromStart / (numAdjacentPoints + 1 + adjacentDropoff);
 		}
 		//find any internal point masses connected to the selected point mass (via spring) and cache/modify its shape matching multiplier.
-		for(int i = 0; i < body.SpringCount; i++)
+		for (int i = 0; i < body.SpringCount; i++)
 		{
-			if(body.getSpring(i).pointMassA == pmIndex || body.getSpring(i).pointMassB == pmIndex)
+			if (body.getSpring(i).pointMassA == pmIndex || body.getSpring(i).pointMassB == pmIndex)
 			{
-				if(body.getSpring(i).pointMassA >= body.EdgePointMassCount)
+				if (body.getSpring(i).pointMassA >= body.EdgePointMassCount)
 				{
-					adjacentPointMasses.Add (body.getPointMass(body.getSpring(i).pointMassA));
-					oldMultipliers.Add (body.getPointMass(body.getSpring(i).pointMassA).shapeMatchingMultiplier);
+					adjacentPointMasses.Add(body.getPointMass(body.getSpring(i).pointMassA));
+					oldMultipliers.Add(body.getPointMass(body.getSpring(i).pointMassA).shapeMatchingMultiplier);
 					body.getPointMass(body.getSpring(i).pointMassA).shapeMatchingMultiplier = 1 / (2 + adjacentDropoff);
 				}
-				else if(body.getSpring(i).pointMassB >= body.EdgePointMassCount)
+				else if (body.getSpring(i).pointMassB >= body.EdgePointMassCount)
 				{
-					adjacentPointMasses.Add (body.getPointMass(body.getSpring(i).pointMassB));
-					oldMultipliers.Add (body.getPointMass(body.getSpring(i).pointMassB).shapeMatchingMultiplier);
+					adjacentPointMasses.Add(body.getPointMass(body.getSpring(i).pointMassB));
+					oldMultipliers.Add(body.getPointMass(body.getSpring(i).pointMassB).shapeMatchingMultiplier);
 					body.getPointMass(body.getSpring(i).pointMassB).shapeMatchingMultiplier = 1 / (2 + adjacentDropoff);
 				}
 			}
@@ -445,7 +399,7 @@ public class PullAndRelease : MonoBehaviour
 	public void ReleasePointMass()
 	{
 		//restore all values back to their pre-pull values.
-		for(int i = 0; i < adjacentPointMasses.Count; i++)
+		for (int i = 0; i < adjacentPointMasses.Count; i++)
 			adjacentPointMasses[i].shapeMatchingMultiplier = oldMultipliers[i];
 	}
 
@@ -464,7 +418,7 @@ public class PullAndRelease : MonoBehaviour
 		//find the direction from the point masses curerrent position to its respective xformed base shape position.
 		Vector2 direction = ((Vector2)body.transform.TransformPoint(body.Shape.EdgeVertices[pmIndex]) - pointmass.Position).normalized;
 
-		if(addForce) //ADD FORCE!
+		if (addForce) //ADD FORCE!
 		{
 			body.AddForce(direction * pullBackDistance * force);
 			body.AddForce(direction * pullBackDistance * force, body.Shape.EdgeVertices[pmIndex], true);
@@ -480,25 +434,25 @@ public class PullAndRelease : MonoBehaviour
 		//only process events if we are pulling and adjacent points need to ignore collisions temporarily 
 		// -OR-
 		//we need to calculate if the body is grounded.
-		if((!adjacentPointsIgnoreCollision || !pulling ) && (!requireGrounded || grounded))
+		if ((!adjacentPointsIgnoreCollision || !pulling) && (!requireGrounded || grounded))
 			return;
 
 		//loop throug each contact in the collision.
-		for(int i = 0; i < jelloCollision.contacts.Length; i++)
+		for (int i = 0; i < jelloCollision.contacts.Length; i++)
 		{
 			//adjacent ignore collisions
-			if(adjacentPointsIgnoreCollision && pulling)
+			if (adjacentPointsIgnoreCollision && pulling)
 			{
-				if(body == jelloCollision.contacts[i].bodyA)
+				if (body == jelloCollision.contacts[i].bodyA)
 				{
 					//if the penetrating point of this contact is one of our adjacent points, ignore this contact!
-					if(adjacentPointMasses.Contains(jelloCollision.contacts[i].bodyA.getPointMass(jelloCollision.contacts[i].bodyApm)))
+					if (adjacentPointMasses.Contains(jelloCollision.contacts[i].bodyA.getPointMass(jelloCollision.contacts[i].bodyApm)))
 						jelloCollision.contacts[i].ignore = true;
 				}
 				else
 				{
 					//if either point of the penetrated edge of htis contact is one of our adjacent points, ignore this contact!
-					if(adjacentPointMasses.Contains(jelloCollision.contacts[i].bodyB.getPointMass(jelloCollision.contacts[i].bodyBpmA)) ||
+					if (adjacentPointMasses.Contains(jelloCollision.contacts[i].bodyB.getPointMass(jelloCollision.contacts[i].bodyBpmA)) ||
 					   adjacentPointMasses.Contains(jelloCollision.contacts[i].bodyB.getPointMass(jelloCollision.contacts[i].bodyBpmB)))
 					{
 						jelloCollision.contacts[i].ignore = true;
@@ -507,18 +461,18 @@ public class PullAndRelease : MonoBehaviour
 			}
 
 			//grounded logic
-			if(!grounded && !jelloCollision.contacts[i].ignore)
+			if (!grounded && !jelloCollision.contacts[i].ignore)
 			{
 				//if the hit point of this contact is below the center of the body, count as grounded.
 				//This works well for the JelloCharacter in the SpiffyDemoScene but may not be the best for all cases.
-				if(jelloCollision.contacts[i].hitPoint.y < transform.position.y)
+				if (jelloCollision.contacts[i].hitPoint.y < transform.position.y)
 				{
 					//clear the number of air jumps performed and set grounded to true.
 					numAirJumpsPreformed = 0;
 					grounded = true;
 
 					//if we dont need to look for collisions to ignore, then we could break because we now know that at least one point of our body is grounde.
-					if(!adjacentPointsIgnoreCollision || !pulling)
+					if (!adjacentPointsIgnoreCollision || !pulling)
 						break;
 				}
 			}
