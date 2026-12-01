@@ -10,7 +10,9 @@ public class SquishyFingerDrag : MonoBehaviour
 
 	[Header("Press")]
 	[SerializeField] float pressRadius = 0.55f;
-	[SerializeField] float pressStrength = 1f;
+	[SerializeField] float pressStrength = 0.55f;
+	[SerializeField] float pressStrengthMax = 1.6f;
+	[SerializeField] float chargeTime = 0.7f;
 	[SerializeField] float hitPadding = 0.35f;
 
 	[Header("Drag (only after swipe)")]
@@ -40,6 +42,7 @@ public class SquishyFingerDrag : MonoBehaviour
 		public int fingerId;
 		public int slot;
 		public Mode mode;
+		public float holdTime;
 		public Vector2 startPos;
 		public Vector2 currentPos;
 		public Vector2 lastPos;
@@ -132,7 +135,11 @@ public class SquishyFingerDrag : MonoBehaviour
 			if (!g.active || g.mode != Mode.Press)
 				continue;
 
-			body.SetPress(g.slot, g.currentPos, pressStrength, pressRadius);
+			g.holdTime += Time.deltaTime;
+			float t = chargeTime > 0.01f ? Mathf.Clamp01(g.holdTime / chargeTime) : 1f;
+			float strength = Mathf.Lerp(pressStrength, pressStrengthMax, t);
+			float radius = pressRadius * Mathf.Lerp(1f, 1.55f, t);
+			body.SetPress(g.slot, g.currentPos, strength, radius);
 			g.line.enabled = false;
 		}
 	}
@@ -231,6 +238,7 @@ public class SquishyFingerDrag : MonoBehaviour
 		slot.active = true;
 		slot.fingerId = fingerId;
 		slot.mode = Mode.Press;
+		slot.holdTime = 0f;
 		slot.startPos = worldPos;
 		slot.currentPos = worldPos;
 		slot.lastPos = worldPos;
@@ -241,7 +249,6 @@ public class SquishyFingerDrag : MonoBehaviour
 		DisableJoints(slot);
 		slot.line.enabled = false;
 
-		// Immediate local dent on touch-down.
 		body.ApplyDentImpulse(worldPos, pressStrength, pressRadius);
 	}
 

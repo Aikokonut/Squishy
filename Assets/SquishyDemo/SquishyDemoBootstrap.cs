@@ -4,7 +4,7 @@ public class SquishyDemoBootstrap : MonoBehaviour
 {
 	[Header("Toy")]
 	[SerializeField] Sprite sourceSprite;
-	[SerializeField] int pointCount = 32; // Tăng lên 32 để viền mượt hơn
+	[SerializeField] int pointCount = 24;
 	[SerializeField] float toyRadius = 1.15f;
 	[SerializeField] Vector2 toySpawn = new Vector2(0f, 0.5f);
 	[SerializeField] float shapeSpringK = 32f;
@@ -14,7 +14,7 @@ public class SquishyDemoBootstrap : MonoBehaviour
 	[Header("Shape Source")]
 	[SerializeField] bool useSpritePhysicsShape = false;
 	[SerializeField] bool useRuntimeAlphaShape = true;
-	[SerializeField, Range(0.01f, 0.99f)] float alphaThreshold = 0.12f;
+	[SerializeField, Range(0.01f, 0.99f)] float alphaThreshold = 0.2f;
 	[SerializeField] int alphaScanStep = 1; // Đổi thành 1 để lấy nét vuông vức
 
 	[Header("Sticky")]

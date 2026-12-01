@@ -1,0 +1,8 @@
+D:/Project/Squishy/.utmp/RelWithDebInfo/4l1p2u3f/arm64-v8a/CMakeFiles/edit_cache.dir
+D:/Project/Squishy/.utmp/RelWithDebInfo/4l1p2u3f/arm64-v8a/CMakeFiles/rebuild_cache.dir
+D:/Project/Squishy/.utmp/RelWithDebInfo/4l1p2u3f/arm64-v8a/GameActivity/CMakeFiles/game.dir
+D:/Project/Squishy/.utmp/RelWithDebInfo/4l1p2u3f/arm64-v8a/GameActivity/CMakeFiles/edit_cache.dir
+D:/Project/Squishy/.utmp/RelWithDebInfo/4l1p2u3f/arm64-v8a/GameActivity/CMakeFiles/rebuild_cache.dir
+D:/Project/Squishy/.utmp/RelWithDebInfo/4l1p2u3f/arm64-v8a/FramePacing/CMakeFiles/swappywrapper.dir
+D:/Project/Squishy/.utmp/RelWithDebInfo/4l1p2u3f/arm64-v8a/FramePacing/CMakeFiles/edit_cache.dir
+D:/Project/Squishy/.utmp/RelWithDebInfo/4l1p2u3f/arm64-v8a/FramePacing/CMakeFiles/rebuild_cache.dir
