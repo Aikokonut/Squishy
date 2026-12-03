@@ -26,6 +26,9 @@ public class SquishyFingerDrag : MonoBehaviour
 	[SerializeField] float neighborFrequencyScale = 0.45f;
 	[SerializeField] bool drawDebugLines = false;
 
+	[Header("Two Finger Stretch")]
+	[SerializeField, Min(0f)] float twoFingerStretchStrength = 12f;
+
 	[Header("General")]
 	[SerializeField] int maxFingers = 5;
 
@@ -33,7 +36,8 @@ public class SquishyFingerDrag : MonoBehaviour
 	{
 		None,
 		Press,
-		Drag
+		Drag,
+		Stretch
 	}
 
 	class FingerGrab
@@ -49,6 +53,7 @@ public class SquishyFingerDrag : MonoBehaviour
 		public Vector2 fingerVel;
 		public Vector2 smoothPos;
 		public Vector2 smoothVel;
+		public Vector2 stretchStartPos;
 		public Rigidbody2D fingerRb;
 		public SpringJoint2D[] joints;
 		public LineRenderer line;
@@ -149,10 +154,25 @@ public class SquishyFingerDrag : MonoBehaviour
 		if (body == null || !body.IsBuilt)
 			return;
 
+		FingerGrab stretchA = null;
+		FingerGrab stretchB = null;
+		for (int i = 0; i < grabs.Length; i++)
+		{
+			if (!grabs[i].active || grabs[i].mode != Mode.Stretch) continue;
+			if (stretchA == null) stretchA = grabs[i];
+			else { stretchB = grabs[i]; break; }
+		}
+		if (stretchA != null && stretchB != null)
+			body.ApplyTwoFingerStretch(stretchA.stretchStartPos, stretchB.stretchStartPos,
+				stretchA.currentPos, stretchB.currentPos, twoFingerStretchStrength);
+
 		for (int i = 0; i < grabs.Length; i++)
 		{
 			FingerGrab g = grabs[i];
 			if (!g.active)
+				continue;
+
+			if (g.mode == Mode.Stretch)
 				continue;
 
 			if (g.mode == Mode.Press)
@@ -250,6 +270,29 @@ public class SquishyFingerDrag : MonoBehaviour
 		slot.line.enabled = false;
 
 		body.ApplyDentImpulse(worldPos, pressStrength, pressRadius);
+
+		FingerGrab first = null;
+		for (int i = 0; i < grabs.Length; i++)
+		{
+			FingerGrab candidate = grabs[i];
+			if (candidate == slot || !candidate.active) continue;
+			if (candidate.mode == Mode.Drag) continue;
+			first = candidate;
+			break;
+		}
+		if (first != null)
+		{
+			body.ClearPress(first.slot);
+			body.ClearPress(slot.slot);
+			DisableJoints(first);
+			DisableJoints(slot);
+			first.mode = Mode.Stretch;
+			slot.mode = Mode.Stretch;
+			first.stretchStartPos = first.currentPos;
+			slot.stretchStartPos = slot.currentPos;
+			first.smoothVel = slot.smoothVel = Vector2.zero;
+			body.SetTwoFingerStretch(true);
+		}
 	}
 
 	void MoveFinger(int fingerId, Vector2 worldPos)
@@ -262,6 +305,9 @@ public class SquishyFingerDrag : MonoBehaviour
 		g.fingerVel = (worldPos - g.lastPos) / dt;
 		g.lastPos = worldPos;
 		g.currentPos = worldPos;
+
+		if (g.mode == Mode.Stretch)
+			return;
 
 		if (g.mode == Mode.Press)
 		{
@@ -346,6 +392,7 @@ public class SquishyFingerDrag : MonoBehaviour
 		if (g == null)
 			return;
 
+		bool wasStretch = g.mode == Mode.Stretch;
 		body.ClearPress(g.slot);
 		g.active = false;
 		g.fingerId = int.MinValue;
@@ -353,6 +400,20 @@ public class SquishyFingerDrag : MonoBehaviour
 		DisableJoints(g);
 		g.line.enabled = false;
 		g.smoothVel = Vector2.zero;
+		if (wasStretch)
+		{
+			body.SetTwoFingerStretch(false);
+			for (int i = 0; i < grabs.Length; i++)
+			{
+				FingerGrab remaining = grabs[i];
+				if (!remaining.active || remaining.mode != Mode.Stretch) continue;
+				remaining.mode = Mode.Press;
+				remaining.startPos = remaining.currentPos;
+				remaining.lastPos = remaining.currentPos;
+				remaining.fingerVel = Vector2.zero;
+				remaining.holdTime = 0f;
+			}
+		}
 	}
 
 	FingerGrab FindGrab(int fingerId)

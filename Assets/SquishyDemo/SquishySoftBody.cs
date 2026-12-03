@@ -84,6 +84,7 @@ public class SquishySoftBody : MonoBehaviour
 	bool built, claySettled = true;
 	float restArea, initialRestArea, restPerimeter, releaseTimer, shapeScale = 1f;
 	int pressActiveCount, clayVertCount, clayRingCount, clayCenterIndex;
+	bool twoFingerStretchActive;
 	Vector2 shapeCenterLocal, cachedCenter;
 	float cachedCos = 1f, cachedSin;
 
@@ -560,6 +561,41 @@ public class SquishySoftBody : MonoBehaviour
 		if ((uint)slot < (uint)activePresses.Length) activePresses[slot].active = false;
 	}
 
+	public void SetTwoFingerStretch(bool active)
+	{
+		twoFingerStretchActive = active;
+		if (edgeJoints == null) return;
+		for (int i = 0; i < edgeJoints.Length; i++)
+		{
+			if (edgeJoints[i] == null) continue;
+			edgeJoints[i].frequency = active ? edgeFrequency * 0.25f : edgeFrequency;
+		}
+	}
+
+	public void ApplyTwoFingerStretch(Vector2 startA, Vector2 startB, Vector2 currentA, Vector2 currentB, float strength)
+	{
+		if (!built || !twoFingerStretchActive) return;
+
+		float influenceRadius = Mathf.Max(pressRadius * 2.5f, radius * 0.65f);
+		float invRadiusSq = 1f / (influenceRadius * influenceRadius);
+		Vector2 deltaA = Vector2.ClampMagnitude(currentA - startA, radius * 1.5f);
+		Vector2 deltaB = Vector2.ClampMagnitude(currentB - startB, radius * 1.5f);
+		float force = Mathf.Clamp(strength, 0f, 30f);
+
+		for (int i = 0; i < pointCount; i++)
+		{
+			Vector2 pos = points[i].position;
+			float da = (pos - startA).sqrMagnitude;
+			float db = (pos - startB).sqrMagnitude;
+			float wa = Mathf.Exp(-da * invRadiusSq * 2f);
+			float wb = Mathf.Exp(-db * invRadiusSq * 2f);
+			Vector2 displacement = deltaA * wa + deltaB * wb;
+			float weight = Mathf.Clamp01(wa + wb);
+			if (weight > 0.001f)
+				points[i].AddForce(displacement * (force * weight), ForceMode2D.Force);
+		}
+	}
+
 	void FixedUpdate()
 	{
 		if (!built) return;
@@ -708,7 +744,7 @@ public class SquishySoftBody : MonoBehaviour
 	void AreaConstraint()
 	{
 		if (areaConstraintStrength <= 0f || restArea <= 1e-4f) return;
-		float strength = pressActiveCount > 0 ? areaConstraintStrength * 0.4f : areaConstraintStrength * 0.12f;
+		float strength = twoFingerStretchActive ? areaConstraintStrength * 0.08f : (pressActiveCount > 0 ? areaConstraintStrength * 0.4f : areaConstraintStrength * 0.12f);
 		float area = ComputeArea(), err = (restArea - area) / restArea;
 		if (Mathf.Abs(err) < (pressActiveCount > 0 ? 0.002f : 0.01f)) return;
 		float push = err * strength * (1f + Mathf.Clamp01((1f - area / restArea) * 5f) * densifyMax);
@@ -723,10 +759,10 @@ public class SquishySoftBody : MonoBehaviour
 	void ShapeRestore()
 	{
 		if (shapeSpringK <= 0f) return;
-		float mul = pressActiveCount > 0 ? pressedShapeMul : releaseShapeMul;
+		float mul = twoFingerStretchActive ? pressedShapeMul * 0.12f : (pressActiveCount > 0 ? pressedShapeMul : releaseShapeMul);
 		float k = shapeSpringK * mul, d = shapeDamp * mul;
 		if (k <= 0.001f) return;
-		float snap = pressActiveCount <= 0 ? 0.35f * Time.fixedDeltaTime * 8f : 0f;
+		float snap = pressActiveCount <= 0 && !twoFingerStretchActive ? 0.35f * Time.fixedDeltaTime * 8f : 0f;
 		float invR = radius > 1e-4f ? 1f / radius : 1f;
 		for (int i = 0; i < pointCount; i++)
 		{
@@ -754,7 +790,7 @@ public class SquishySoftBody : MonoBehaviour
 	void SurfaceTension()
 	{
 		if (surfaceTensionK <= 0.001f || restPerimeter <= 1e-4f) return;
-		float k = pressActiveCount > 0 ? surfaceTensionK : surfaceTensionK * 0.1f;
+		float k = twoFingerStretchActive ? surfaceTensionK * 0.08f : (pressActiveCount > 0 ? surfaceTensionK : surfaceTensionK * 0.1f);
 		float tension = (ComputePerimeter() - restPerimeter) * k;
 		if (Mathf.Abs(tension) < 1e-4f) return;
 		for (int i = 0; i < pointCount; i++)
@@ -785,7 +821,7 @@ public class SquishySoftBody : MonoBehaviour
 			var rb = points[i];
 			Vector2 from = rb.position - cachedCenter; float sq = from.sqrMagnitude;
 			if (sq < 1e-8f) { from = restOffsets[i]; sq = from.sqrMagnitude; if (sq < 1e-8f) continue; }
-			float mag = Mathf.Sqrt(sq), minR = restRadii[i] * minRadiusFactor, maxR = restRadii[i] * maxRadiusFactor;
+			float mag = Mathf.Sqrt(sq), minR = restRadii[i] * minRadiusFactor, maxR = restRadii[i] * maxRadiusFactor * (twoFingerStretchActive ? 1.8f : 1f);
 			if (mag < minR) { rb.position = cachedCenter + from * (minR / mag); rb.linearVelocity *= 0.5f; }
 			else if (mag > maxR) { rb.position = cachedCenter + from * (maxR / mag); rb.linearVelocity *= 0.7f; }
 		}
@@ -794,7 +830,7 @@ public class SquishySoftBody : MonoBehaviour
 			int n = (i + 1) % pointCount;
 			var a = points[i]; var b = points[n];
 			Vector2 ab = b.position - a.position; float sq = ab.sqrMagnitude; if (sq < 1e-8f) continue;
-			float dist = Mathf.Sqrt(sq), maxD = edgeRestLengths[i] * maxEdgeStretch, minD = edgeRestLengths[i] * minEdgeFactor;
+			float dist = Mathf.Sqrt(sq), maxD = edgeRestLengths[i] * maxEdgeStretch * (twoFingerStretchActive ? 1.8f : 1f), minD = edgeRestLengths[i] * minEdgeFactor;
 			if (dist > maxD || dist < minD)
 			{
 				float want = dist > maxD ? maxD : minD;
@@ -930,7 +966,7 @@ public class SquishySoftBody : MonoBehaviour
 		}
 		if (mesh) { if (Application.isPlaying) Destroy(mesh); else DestroyImmediate(mesh); mesh = null; }
 		if (fillMat) { if (Application.isPlaying) Destroy(fillMat); else DestroyImmediate(fillMat); fillMat = null; }
-		built = false; points = null; restUvs = null; clayRest = clayOffset = clayTarget = null;
+		built = false; twoFingerStretchActive = false; points = null; restUvs = null; clayRest = clayOffset = clayTarget = null;
 		clayRingScale = null; clayVertCount = 0; outlineBuf = null; claySettled = true;
 		for (int i = 0; i < activePresses.Length; i++) activePresses[i].active = false;
 	}
