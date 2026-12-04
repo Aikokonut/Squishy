@@ -63,8 +63,7 @@ public sealed class SquishyRubberTouch : MonoBehaviour
         {
             if (active[i] && fingerIds[i] == id)
             {
-                Vector2 delta = world - lastPositions[i];
-                body.ApplyPress(world, delta);
+                // Drag only — SetFinger owns motion. ApplyPress is separate (no second impulse).
                 body.SetFinger(i, world, true);
                 lastPositions[i] = world;
                 return;

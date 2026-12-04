@@ -13,10 +13,17 @@ public sealed class SoftBodyPhysicsEditor : Editor
 
         SoftBodyPhysics body = (SoftBodyPhysics)target;
 
-        if (GUILayout.Button("Generate / Rebuild Soft Body Nodes"))
+        if (GUILayout.Button("Generate Soft Body Particles"))
         {
             Undo.RegisterFullObjectHierarchyUndo(body.gameObject, "Generate Soft Body");
-            body.GenerateNodes();
+            body.GenerateParticles();
+            EditorUtility.SetDirty(body);
+        }
+
+        if (GUILayout.Button("Regenerate Soft Body Particles"))
+        {
+            Undo.RegisterFullObjectHierarchyUndo(body.gameObject, "Regenerate Soft Body");
+            body.RegenerateParticles();
             EditorUtility.SetDirty(body);
         }
     }

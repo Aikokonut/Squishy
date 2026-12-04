@@ -51,7 +51,6 @@ public sealed class SquishyRubberBody : MonoBehaviour
 
     private int grabSpread;
     private float grabPointScale, restArea;
-    private Vector2 sourceShapeCenter;
 
     private Mesh mesh;
     private MeshFilter meshFilter;
@@ -64,7 +63,13 @@ public sealed class SquishyRubberBody : MonoBehaviour
     public Sprite SourceSprite => sourceSprite;
 
     private SoftBodyPhysics softBodyPhysics;
-    private void Awake() => Build();
+
+    private void Awake()
+    {
+        Build();
+        RefreshDisplayRenderers();
+    }
+
     public Vector2 GetRestPoint(float normalizedIndex)
     {
         if (rest == null || rest.Length == 0)
@@ -77,6 +82,19 @@ public sealed class SquishyRubberBody : MonoBehaviour
         return Vector2.Lerp(rest[a], rest[b], index - a);
     }
 
+    public Vector2 GetRestPointByIndex(int index)
+    {
+        if (rest == null || rest.Length == 0)
+            return Vector2.zero;
+
+        if (index < 0)
+            index = (index % rest.Length + rest.Length) % rest.Length;
+        else if (index >= rest.Length)
+            index %= rest.Length;
+
+        return rest[index];
+    }
+
     private void OnDestroy()
     {
         if (mesh != null) Destroy(mesh);
@@ -87,6 +105,21 @@ public sealed class SquishyRubberBody : MonoBehaviour
     {
         sourceSprite = sprite;
         if (built) Build();
+    }
+
+    public void EnsurePointCount(int count)
+    {
+        count = Mathf.Clamp(count, 8, 256);
+        if (built && pointCount == count && rest != null && rest.Length == count)
+            return;
+
+        pointCount = count;
+        Build();
+    }
+
+    public void RefreshDisplayRenderers()
+    {
+        ApplyDisplayRenderers(GetComponent<SpriteRenderer>());
     }
 
     [ContextMenu("Build Rubber Body")]
@@ -112,9 +145,8 @@ public sealed class SquishyRubberBody : MonoBehaviour
         previous = new Vector2[count];
         rest = new Vector2[count];
 
-        meshVertices = new Vector3[count + 1];
-        meshUvs = new Vector2[count + 1];
-        triangles = new int[count * 3];
+        meshVertices = new Vector3[count];
+        meshUvs = new Vector2[count];
         restEdgeLengths = new float[count];
 
         grabPointScale = count / 64f;
@@ -126,12 +158,6 @@ public sealed class SquishyRubberBody : MonoBehaviour
             float offset = i / grabPointScale;
             grabWeights[i] = Mathf.Exp(-offset * offset * 0.22f) * grabInfluence;
         }
-
-        sourceShapeCenter = Vector2.zero;
-        for (int i = 0; i < outline.Count; i++)
-            sourceShapeCenter += outline[i];
-
-        sourceShapeCenter /= Mathf.Max(1, outline.Count);
 
         float perimeter = 0f;
         float[] outlineLengths = new float[outline.Count];
@@ -150,18 +176,16 @@ public sealed class SquishyRubberBody : MonoBehaviour
             rest[i] = positions[i] = previous[i] = p;
         }
 
+        // Keep a consistent CCW boundary for triangulation and area solvers.
+        if (ComputeArea(rest) < 0f)
+            ReversePolygonInPlace(rest, positions, previous);
+
         for (int i = 0; i < count; i++)
             restEdgeLengths[i] = Vector2.Distance(rest[i], rest[(i + 1) % count]);
 
         restArea = Mathf.Abs(ComputeArea(rest));
 
-        for (int i = 0; i < count; i++)
-        {
-            int t = i * 3;
-            triangles[t] = 0;
-            triangles[t + 1] = i + 1;
-            triangles[t + 2] = (i + 1) % count + 1;
-        }
+        triangles = TriangulatePolygon(rest);
 
         BuildUvs();
 
@@ -174,7 +198,22 @@ public sealed class SquishyRubberBody : MonoBehaviour
 
         built = runtimeMaterial != null;
 
-        if (built && sourceRenderer != null)
+        ApplyDisplayRenderers(sourceRenderer);
+    }
+
+    private void ApplyDisplayRenderers(SpriteRenderer sourceRenderer)
+    {
+        if (sourceRenderer == null)
+            sourceRenderer = GetComponent<SpriteRenderer>();
+        if (meshRenderer == null)
+            meshRenderer = GetComponent<MeshRenderer>();
+
+        // This object often has NO SpriteRenderer — image is the MeshRenderer.
+        // Never hide the mesh in edit mode or Gen will blank the object.
+        if (meshRenderer != null)
+            meshRenderer.enabled = built;
+
+        if (sourceRenderer != null && Application.isPlaying && built)
             sourceRenderer.enabled = false;
     }
 
@@ -414,16 +453,22 @@ public sealed class SquishyRubberBody : MonoBehaviour
 
     private void BuildUvs()
     {
-        if (sourceSprite == null) return;
+        if (meshUvs == null || rest == null)
+            return;
+
+        if (sourceSprite == null)
+        {
+            for (int i = 0; i < meshUvs.Length; i++)
+                meshUvs[i] = Vector2.zero;
+            return;
+        }
 
         spriteVertices = sourceSprite.vertices;
         spriteUvs = sourceSprite.uv;
         spriteTriangles = sourceSprite.triangles;
 
-        meshUvs[0] = SpriteUv(sourceShapeCenter);
-
-        for (int i = 0; i < positions.Length; i++)
-            meshUvs[i + 1] = SpriteUv(rest[i]);
+        for (int i = 0; i < rest.Length; i++)
+            meshUvs[i] = SpriteUv(rest[i]);
     }
 
     private Vector2 SpriteUv(Vector2 point)
@@ -755,14 +800,16 @@ public sealed class SquishyRubberBody : MonoBehaviour
 
     private void UpdateMesh()
     {
-        meshVertices[0] = sourceShapeCenter;
-        Vector2 min = sourceShapeCenter;
-        Vector2 max = sourceShapeCenter;
+        if (mesh == null || meshVertices == null || positions == null || positions.Length == 0)
+            return;
+
+        Vector2 min = positions[0];
+        Vector2 max = positions[0];
 
         for (int i = 0; i < positions.Length; i++)
         {
             Vector2 p = positions[i];
-            meshVertices[i + 1] = p;
+            meshVertices[i] = p;
             min = Vector2.Min(min, p);
             max = Vector2.Max(max, p);
         }
@@ -774,15 +821,199 @@ public sealed class SquishyRubberBody : MonoBehaviour
             new Vector3((min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f, 0f),
             new Vector3(size.x, size.y, 0.001f));
     }
+
     private void UpdatePhysicsMesh()
     {
+        // Skin fine rest outline by particle shape-matching frame (keeps corners),
+        // then add soft residual vs the coarse particle boundary.
+        softBodyPhysics.GetShapeFrameLocal(out Vector2 comLocal, out float cos, out float sin);
+        Vector2 restCom = softBodyPhysics.RestCenterLocal;
+
         for (int i = 0; i < positions.Length; i++)
         {
-            positions[i] = softBodyPhysics.GetBoundaryPoint(
-                (float)i / positions.Length);
+            float t = (float)i / positions.Length;
+
+            Vector2 q = rest[i] - restCom;
+            Vector2 rigid;
+            rigid.x = cos * q.x - sin * q.y + comLocal.x;
+            rigid.y = sin * q.x + cos * q.y + comLocal.y;
+
+            Vector2 softRest = softBodyPhysics.GetRestBoundaryPoint(t);
+            Vector2 qSoft = softRest - restCom;
+            Vector2 rigidSoft;
+            rigidSoft.x = cos * qSoft.x - sin * qSoft.y + comLocal.x;
+            rigidSoft.y = sin * qSoft.x + cos * qSoft.y + comLocal.y;
+
+            Vector2 softNow = softBodyPhysics.GetBoundaryPoint(t);
+            positions[i] = rigid + (softNow - rigidSoft);
         }
 
         UpdateMesh();
+    }
+
+    private static void ReversePolygonInPlace(Vector2[] a, Vector2[] b, Vector2[] c)
+    {
+        System.Array.Reverse(a);
+        if (b != null) System.Array.Reverse(b);
+        if (c != null) System.Array.Reverse(c);
+    }
+
+    // Build-time ear clipping. Allocates only here — never in Update/FixedUpdate.
+    private static int[] TriangulatePolygon(Vector2[] polygon)
+    {
+        int n = polygon == null ? 0 : polygon.Length;
+        if (n < 3)
+            return new int[0];
+
+        int expected = (n - 2) * 3;
+        var indices = new List<int>(n);
+        for (int i = 0; i < n; i++)
+            indices.Add(i);
+
+        // Drop consecutive duplicates / near-zero edges from the working ring only.
+        RemoveDegenerateRingVertices(polygon, indices);
+
+        if (indices.Count < 3)
+            return BuildFanFallback(n);
+
+        var tris = new List<int>(expected);
+        int guardLimit = indices.Count * indices.Count;
+        int guard = 0;
+
+        while (indices.Count > 3 && guard < guardLimit)
+        {
+            guard++;
+            bool clipped = false;
+            int count = indices.Count;
+
+            for (int i = 0; i < count; i++)
+            {
+                int iPrev = (i - 1 + count) % count;
+                int iCurr = i;
+                int iNext = (i + 1) % count;
+
+                int ia = indices[iPrev];
+                int ib = indices[iCurr];
+                int ic = indices[iNext];
+
+                if (!IsConvexEarTip(polygon[ia], polygon[ib], polygon[ic]))
+                    continue;
+
+                if (!IsEmptyEar(polygon, indices, iPrev, iCurr, iNext))
+                    continue;
+
+                tris.Add(ia);
+                tris.Add(ib);
+                tris.Add(ic);
+                indices.RemoveAt(iCurr);
+                clipped = true;
+                break;
+            }
+
+            if (!clipped)
+                break;
+        }
+
+        if (indices.Count == 3)
+        {
+            tris.Add(indices[0]);
+            tris.Add(indices[1]);
+            tris.Add(indices[2]);
+        }
+
+        if (tris.Count < 3 || (tris.Count % 3) != 0)
+            return BuildFanFallback(n);
+
+        // Incomplete clip (self-intersection / numeric stuck) — prefer partial ears only
+        // when we still covered the polygon; otherwise fall back to vertex-0 fan.
+        if (tris.Count < expected && indices.Count > 3)
+            return BuildFanFallback(n);
+
+        return tris.ToArray();
+    }
+
+    private static void RemoveDegenerateRingVertices(Vector2[] polygon, List<int> indices)
+    {
+        const float epsSq = 0.00000001f;
+        bool removed = true;
+
+        while (removed && indices.Count > 3)
+        {
+            removed = false;
+            for (int i = 0; i < indices.Count && indices.Count > 3; i++)
+            {
+                int j = (i + 1) % indices.Count;
+                Vector2 a = polygon[indices[i]];
+                Vector2 b = polygon[indices[j]];
+                if ((a - b).sqrMagnitude <= epsSq)
+                {
+                    indices.RemoveAt(j);
+                    removed = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    private static bool IsConvexEarTip(Vector2 a, Vector2 b, Vector2 c)
+    {
+        // CCW polygon: convex tip has positive cross (left turn).
+        float cross = Cross(b - a, c - b);
+        if (cross <= 0.0000001f)
+            return false;
+
+        // Reject needle-thin ears.
+        float ab = (b - a).sqrMagnitude;
+        float bc = (c - b).sqrMagnitude;
+        float ca = (a - c).sqrMagnitude;
+        return ab > 0.00000001f && bc > 0.00000001f && ca > 0.00000001f;
+    }
+
+    private static bool IsEmptyEar(
+        Vector2[] polygon, List<int> indices, int iPrev, int iCurr, int iNext)
+    {
+        Vector2 a = polygon[indices[iPrev]];
+        Vector2 b = polygon[indices[iCurr]];
+        Vector2 c = polygon[indices[iNext]];
+
+        for (int i = 0; i < indices.Count; i++)
+        {
+            if (i == iPrev || i == iCurr || i == iNext)
+                continue;
+
+            if (PointInTriangle(polygon[indices[i]], a, b, c))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool PointInTriangle(Vector2 p, Vector2 a, Vector2 b, Vector2 c)
+    {
+        float c1 = Cross(b - a, p - a);
+        float c2 = Cross(c - b, p - b);
+        float c3 = Cross(a - c, p - c);
+
+        bool hasNeg = (c1 < 0f) || (c2 < 0f) || (c3 < 0f);
+        bool hasPos = (c1 > 0f) || (c2 > 0f) || (c3 > 0f);
+        return !(hasNeg && hasPos);
+    }
+
+    private static int[] BuildFanFallback(int count)
+    {
+        if (count < 3)
+            return new int[0];
+
+        var tris = new int[(count - 2) * 3];
+        int w = 0;
+        for (int i = 1; i < count - 1; i++)
+        {
+            tris[w++] = 0;
+            tris[w++] = i;
+            tris[w++] = i + 1;
+        }
+
+        return tris;
     }
 
     private static float ComputeArea(IList<Vector2> polygon)
@@ -793,6 +1024,21 @@ public sealed class SquishyRubberBody : MonoBehaviour
         {
             Vector2 a = polygon[i];
             Vector2 b = polygon[(i + 1) % polygon.Count];
+            area += a.x * b.y - b.x * a.y;
+        }
+
+        return area * 0.5f;
+    }
+
+    private static float ComputeArea(Vector2[] polygon)
+    {
+        float area = 0f;
+        int count = polygon.Length;
+
+        for (int i = 0; i < count; i++)
+        {
+            Vector2 a = polygon[i];
+            Vector2 b = polygon[(i + 1) % count];
             area += a.x * b.y - b.x * a.y;
         }
 
