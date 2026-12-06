@@ -1,0 +1,12 @@
+# ninja log v5
+107	980	8182332847304373	FramePacing/CMakeFiles/swappywrapper.dir/UnitySwappyWrapper.cpp.o	74fc9b22e9769bb0
+983	1643	8182332852476890	E:/UnityProjects/Squishy/Library/Bee/Android/Prj/IL2CPP/Gradle/unityLibrary/build/intermediates/cxx/RelWithDebInfo/1j57w4b3/obj/arm64-v8a/libswappywrapper.so	3c25453e909c5607
+61	2793	8182332865027590	GameActivity/CMakeFiles/game.dir/UGAInputKeyEvent.cpp.o	fd990372624730ee
+34	2802	8182332865047602	GameActivity/CMakeFiles/game.dir/UGAEntry.cpp.o	d035d50549e78215
+75	2828	8182332865738708	GameActivity/CMakeFiles/game.dir/UGAInputMotionEvent.cpp.o	2068c8ea539ca81b
+25	2972	8182332867093304	GameActivity/CMakeFiles/game.dir/UGAConfiguration.cpp.o	98b51bc86b37ef0c
+2	3014	8182332867592491	GameActivity/CMakeFiles/game.dir/UGADebug.cpp.o	8b8f97f29878eddf
+87	3362	8182332871242958	GameActivity/CMakeFiles/game.dir/UGASoftKeyboard.cpp.o	e0a4741cd90d007c
+47	3389	8182332871508508	GameActivity/CMakeFiles/game.dir/UGAInput.cpp.o	621058631bb7435c
+12	3483	8182332872465501	GameActivity/CMakeFiles/game.dir/UGAApplication.cpp.o	31dbd5c6b758830e
+3483	3585	8182332873511987	E:/UnityProjects/Squishy/Library/Bee/Android/Prj/IL2CPP/Gradle/unityLibrary/build/intermediates/cxx/RelWithDebInfo/1j57w4b3/obj/arm64-v8a/libgame.so	1796946cf2e8261e

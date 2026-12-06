@@ -63,6 +63,8 @@ public sealed class SquishyRubberBody : MonoBehaviour
     public Sprite SourceSprite => sourceSprite;
 
     private SoftBodyPhysics softBodyPhysics;
+    private Vector2[] cachedSoftRest;
+    private int cachedSoftRestVersion = -1;
 
     private void Awake()
     {
@@ -145,8 +147,9 @@ public sealed class SquishyRubberBody : MonoBehaviour
         previous = new Vector2[count];
         rest = new Vector2[count];
 
-        meshVertices = new Vector3[count];
-        meshUvs = new Vector2[count];
+        // Boundary vertices + one centre vertex (last) for a deformation-safe centre fan.
+        meshVertices = new Vector3[count + 1];
+        meshUvs = new Vector2[count + 1];
         restEdgeLengths = new float[count];
 
         grabPointScale = count / 64f;
@@ -159,6 +162,10 @@ public sealed class SquishyRubberBody : MonoBehaviour
             grabWeights[i] = Mathf.Exp(-offset * offset * 0.22f) * grabInfluence;
         }
 
+        // Ensure CCW before arc-length parameterization so index 0 stays at top-center.
+        if (ComputeArea(outline) < 0f)
+            outline.Reverse();
+
         float perimeter = 0f;
         float[] outlineLengths = new float[outline.Count];
 
@@ -170,22 +177,33 @@ public sealed class SquishyRubberBody : MonoBehaviour
             perimeter += outlineLengths[i];
         }
 
+        float startT = FindTopCenterArcT(outline, outlineLengths, perimeter);
+
         for (int i = 0; i < count; i++)
         {
-            Vector2 p = SamplePolygon(outline, outlineLengths, perimeter, (float)i / count);
+            float t = Mathf.Repeat(startT + (float)i / count, 1f);
+            Vector2 p = SamplePolygon(outline, outlineLengths, perimeter, t);
             rest[i] = positions[i] = previous[i] = p;
         }
 
-        // Keep a consistent CCW boundary for triangulation and area solvers.
         if (ComputeArea(rest) < 0f)
             ReversePolygonInPlace(rest, positions, previous);
+
+        cachedSoftRestVersion = -1;
 
         for (int i = 0; i < count; i++)
             restEdgeLengths[i] = Vector2.Distance(rest[i], rest[(i + 1) % count]);
 
         restArea = Mathf.Abs(ComputeArea(rest));
 
-        triangles = TriangulatePolygon(rest);
+        // Centre fan follows the deformed outline (concave sides stay correct, both ends identical).
+        triangles = new int[count * 3];
+        for (int i = 0; i < count; i++)
+        {
+            triangles[i * 3] = count;
+            triangles[i * 3 + 1] = i;
+            triangles[i * 3 + 2] = (i + 1) % count;
+        }
 
         BuildUvs();
 
@@ -428,6 +446,67 @@ public sealed class SquishyRubberBody : MonoBehaviour
         return a.x * b.y - a.y * b.x;
     }
 
+    private static float FindTopCenterArcT(
+        List<Vector2> polygon, float[] lengths, float perimeter)
+    {
+        if (polygon == null || polygon.Count < 3 || perimeter <= 0.00001f)
+            return 0f;
+
+        float minX = polygon[0].x;
+        float maxX = polygon[0].x;
+        for (int i = 1; i < polygon.Count; i++)
+        {
+            float x = polygon[i].x;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+        }
+
+        float cx = (minX + maxX) * 0.5f;
+        float bestY = float.MinValue;
+        float bestArc = 0f;
+        float run = 0f;
+        int n = polygon.Count;
+
+        for (int i = 0; i < n; i++)
+        {
+            Vector2 a = polygon[i];
+            Vector2 b = polygon[(i + 1) % n];
+            float segLen = lengths[i];
+
+            float da = a.x - cx;
+            float db = b.x - cx;
+            if ((da <= 0f && db >= 0f) || (da >= 0f && db <= 0f))
+            {
+                float dx = b.x - a.x;
+                float u = Mathf.Abs(dx) > 0.00001f ? Mathf.Clamp01((cx - a.x) / dx) : 0f;
+                float y = Mathf.Lerp(a.y, b.y, u);
+                if (y > bestY)
+                {
+                    bestY = y;
+                    bestArc = run + u * segLen;
+                }
+            }
+
+            run += segLen;
+        }
+
+        if (bestY == float.MinValue)
+        {
+            run = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                if (polygon[i].y > bestY)
+                {
+                    bestY = polygon[i].y;
+                    bestArc = run;
+                }
+                run += lengths[i];
+            }
+        }
+
+        return Mathf.Repeat(bestArc / perimeter, 1f);
+    }
+
     private static Vector2 SamplePolygon(
         List<Vector2> polygon, float[] lengths, float perimeter, float t)
     {
@@ -467,8 +546,15 @@ public sealed class SquishyRubberBody : MonoBehaviour
         spriteUvs = sourceSprite.uv;
         spriteTriangles = sourceSprite.triangles;
 
+        Vector2 centre = Vector2.zero;
         for (int i = 0; i < rest.Length; i++)
+        {
             meshUvs[i] = SpriteUv(rest[i]);
+            centre += rest[i];
+        }
+
+        if (meshUvs.Length > rest.Length && rest.Length > 0)
+            meshUvs[rest.Length] = SpriteUv(centre / rest.Length);
     }
 
     private Vector2 SpriteUv(Vector2 point)
@@ -544,15 +630,18 @@ public sealed class SquishyRubberBody : MonoBehaviour
         }
     }
 
+    private void LateUpdate()
+    {
+        if (built && softBodyPhysics != null && softBodyPhysics.HasNodes)
+            UpdatePhysicsMesh();
+    }
+
     private void FixedUpdate()
     {
         if (!built) return;
 
         if (softBodyPhysics != null && softBodyPhysics.HasNodes)
-        {
-            UpdatePhysicsMesh();
-            return;
-        }
+            return; // mesh is updated (interpolated) in LateUpdate
 
         float dt = Time.fixedDeltaTime;
         float recovery = shapeRecovery * dt * dt;
@@ -806,13 +895,18 @@ public sealed class SquishyRubberBody : MonoBehaviour
         Vector2 min = positions[0];
         Vector2 max = positions[0];
 
+        Vector2 centre = Vector2.zero;
         for (int i = 0; i < positions.Length; i++)
         {
             Vector2 p = positions[i];
             meshVertices[i] = p;
+            centre += p;
             min = Vector2.Min(min, p);
             max = Vector2.Max(max, p);
         }
+
+        if (meshVertices.Length > positions.Length)
+            meshVertices[positions.Length] = centre / positions.Length;
 
         mesh.vertices = meshVertices;
 
@@ -826,26 +920,32 @@ public sealed class SquishyRubberBody : MonoBehaviour
     {
         // Skin fine rest outline by particle shape-matching frame (keeps corners),
         // then add soft residual vs the coarse particle boundary.
-        softBodyPhysics.GetShapeFrameLocal(out Vector2 comLocal, out float cos, out float sin);
-        Vector2 restCom = softBodyPhysics.RestCenterLocal;
-
-        for (int i = 0; i < positions.Length; i++)
+        int count = positions.Length;
+        int physVersion = softBodyPhysics.RestVersion;
+        if (cachedSoftRest == null || cachedSoftRest.Length != count || cachedSoftRestVersion != physVersion)
         {
-            float t = (float)i / positions.Length;
+            if (cachedSoftRest == null || cachedSoftRest.Length != count)
+                cachedSoftRest = new Vector2[count];
 
-            Vector2 q = rest[i] - restCom;
-            Vector2 rigid;
-            rigid.x = cos * q.x - sin * q.y + comLocal.x;
-            rigid.y = sin * q.x + cos * q.y + comLocal.y;
+            for (int i = 0; i < count; i++)
+                cachedSoftRest[i] = softBodyPhysics.GetRestBoundaryPoint((float)i / count);
 
-            Vector2 softRest = softBodyPhysics.GetRestBoundaryPoint(t);
-            Vector2 qSoft = softRest - restCom;
-            Vector2 rigidSoft;
-            rigidSoft.x = cos * qSoft.x - sin * qSoft.y + comLocal.x;
-            rigidSoft.y = sin * qSoft.x + cos * qSoft.y + comLocal.y;
+            cachedSoftRestVersion = physVersion;
+        }
 
-            Vector2 softNow = softBodyPhysics.GetBoundaryPoint(t);
-            positions[i] = rigid + (softNow - rigidSoft);
+        softBodyPhysics.GetShapeFrameLocal(out Vector2 _, out float cos, out float sin);
+
+        for (int i = 0; i < count; i++)
+        {
+            float t = (float)i / count;
+
+            Vector2 dr = rest[i] - cachedSoftRest[i];
+            Vector2 detailOffset;
+            detailOffset.x = cos * dr.x - sin * dr.y;
+            detailOffset.y = sin * dr.x + cos * dr.y;
+
+            Vector2 softNow = softBodyPhysics.GetBoundaryPointLocalFast(t);
+            positions[i] = softNow + detailOffset;
         }
 
         UpdateMesh();
