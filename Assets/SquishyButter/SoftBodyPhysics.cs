@@ -16,6 +16,7 @@ public sealed class SoftBodyPhysics : MonoBehaviour
     private const int MaxGrabSlots = 5;
     private const int MaxContacts = 2;
     private const float Tiny = 0.0000001f;
+    private const float PullBlendSpeed = 8f;
 
     [Header("Particles")]
     [SerializeField, Range(8, 64)] private int particleCount = 32;
@@ -27,40 +28,42 @@ public sealed class SoftBodyPhysics : MonoBehaviour
     [Tooltip("Non-rigid deformation velocity kept each step. Low = viscous butter, no wobble.")]
     [SerializeField, Range(0f, 1f)] private float internalVelocityKeep = 0.15f;
     [SerializeField, Min(1f)] private float maxParticleSpeed = 30f;
-    [SerializeField, Range(2, 12)] private int solverIterations = 6;
+    [SerializeField, Range(2, 12)] private int solverIterations = 8;
 
-    [Header("Shell & JellyCar Cross-Links")]
-    [SerializeField, Range(0f, 1f)] private float edgeStiffness = 0.65f;
-    [SerializeField, Range(0.3f, 1f)] private float shellMinRatio = 0.75f;
-    [SerializeField, Range(1f, 2f)] private float shellMaxRatio = 1.25f;
-    [SerializeField, Range(0f, 1f)] private float bendStiffness = 0.18f;
+    [Header("Shell & Thickness Links")]
+    [SerializeField, Range(0f, 1f)] private float edgeStiffness = 0.9f;
+    [SerializeField, Range(0.3f, 1f)] private float shellMinRatio = 0.88f;
+    [SerializeField, Range(1f, 2f)] private float shellMaxRatio = 1.12f;
+    [SerializeField, Range(0f, 1f)] private float bendStiffness = 0.4f;
     [SerializeField, Range(0.3f, 1f)] private float minBendRatio = 0.75f;
     [SerializeField, Range(1f, 2f)] private float maxBendRatio = 1.3f;
     [SerializeField] private bool useCrossLinks = true;
     [Tooltip("One-sided links between mirrored nodes of opposite walls. They only push apart when squeezed (no folding), never resist pulling.")]
-    [SerializeField, Range(0f, 1f)] private float thicknessStiffness = 0.5f;
-    [Tooltip("Minimum distance between linked nodes as a fraction of rest distance.")]
-    [SerializeField, Range(0.2f, 0.9f)] private float thicknessMinRatio = 0.5f;
+    [SerializeField, Range(0f, 1f)] private float thicknessStiffness = 1f;
+    [Tooltip("Minimum distance between linked nodes as a fraction of rest distance. Higher = rims can't be dragged through each other.")]
+    [SerializeField, Range(0.2f, 0.9f)] private float thicknessMinRatio = 0.68f;
 
     [Header("Slime Volume (Bulge & Waist Curve)")]
     [Tooltip("Resistance to being squashed. High = pressed/walled butter bulges out elsewhere.")]
-    [SerializeField, Range(0f, 1f)] private float slimeCompressStiffness = 0.85f;
+    [SerializeField, Range(0f, 1f)] private float slimeCompressStiffness = 0.95f;
     [Tooltip("Suction when pulled. High = pulling two sides makes the other two curve inward.")]
-    [SerializeField, Range(0f, 1f)] private float slimeExpandStiffness = 0.8f;
+    [SerializeField, Range(0f, 1f)] private float slimeExpandStiffness = 0.9f;
     [SerializeField, Range(0.5f, 1.5f)] private float areaTargetRatio = 1f;
-    [SerializeField, Range(0.005f, 0.25f)] private float slimeMaxAreaError = 0.02f;
+    [SerializeField, Range(0.005f, 0.25f)] private float slimeMaxAreaError = 0.01f;
     [SerializeField, Range(0f, 1f)] private float contactAreaWeight = 0.2f;
 
-    [Header("Recovery (Soft, Proportional, No Bounce)")]
-    [SerializeField, Min(0f)] private float recoverRateMin = 2.2f;
-    [SerializeField, Min(0f)] private float recoverRateMax = 13f;
+    [Header("Recovery (Proportional, No Bounce)")]
+    [Tooltip("Higher recovery rates = stiffer, snappier return to the rest shape.")]
+    [SerializeField, Min(0f)] private float recoverRateMin = 5f;
+    [SerializeField, Min(0f)] private float recoverRateMax = 20f;
     [SerializeField, Min(0.01f)] private float recoverDeviationRef = 0.35f;
-    [SerializeField, Range(0f, 1f)] private float grabbedRecoveryScale = 0.25f;
+    [SerializeField, Range(0f, 1f)] private float grabbedRecoveryScale = 0.6f;
     [SerializeField, Range(0f, 1f)] private float releaseVelocityKeep = 0.25f;
 
     [Header("Touch / Symmetric Grab")]
     [SerializeField, Range(0f, 1f)] private float grabStiffness = 0.88f;
-    [SerializeField, Min(1f)] private float fingerFollowSpeed = 250f;
+    [Tooltip("Max speed (m/s) the grabbed point follows the finger. Lower = heavier.")]
+    [SerializeField, Min(1f)] private float fingerFollowSpeed = 35f;
     [Tooltip("Pull influence half-width along the perimeter (0.12 = ~24% of it). Smaller = pointier bulge.")]
     [SerializeField, Range(0.05f, 0.45f)] private float grabRadius = 0.12f;
     [Tooltip("Extra shared radius added symmetrically to all fingers on strong pulls.")]
@@ -69,14 +72,17 @@ public sealed class SoftBodyPhysics : MonoBehaviour
     [SerializeField, Range(0.5f, 4f)] private float grabFalloffPower = 2f;
     [SerializeField, Range(0f, 0.5f)] private float singleFingerBodyFollow = 0f;
 
-    [Header("Press (dent under finger, neighbours bulge)")]
-    [Tooltip("Dent half-width as a fraction of the perimeter. Area stays constant, so the rest bulges.")]
+    [Header("Press (hold to squash: rim spreads away from the finger)")]
+    [Tooltip("Rim half-width used by ApplyPress() (fraction of the perimeter).")]
     [SerializeField, Range(0.03f, 0.3f)] private float pressArcRadius = 0.11f;
-    [Tooltip("How strongly the slime displaced by a dent is pushed into the ring around it (visible bulge).")]
-    [SerializeField, Range(0f, 15f)] private float pressBulge = 6f;
-    [Tooltip("Extra depth (x rest radius) the dent sinks while the finger is held still.")]
-    [SerializeField, Range(0f, 0.6f)] private float pressMaxDepth = 0.25f;
-    [SerializeField, Min(0.5f)] private float pressRate = 3.5f;
+    [Tooltip("Max outward spread (x rest radius) of the nearest rim after holding. Nearer rim spreads more.")]
+    [SerializeField, Range(0f, 0.5f)] private float pressMaxExpand = 0.12f;
+    [Tooltip("How far the spread reaches (x rest radius). Larger = farther rims spread too.")]
+    [SerializeField, Range(0.3f, 3f)] private float pressReach = 1f;
+    [Tooltip("Allowed area growth at full press (squashed butter spreads wider).")]
+    [SerializeField, Range(0f, 0.3f)] private float pressAreaGain = 0.12f;
+    [Tooltip("Hold speed (1/s). Lower = needs a longer hold to reach the max spread.")]
+    [SerializeField, Min(0.1f)] private float pressRate = 1.5f;
     [SerializeField, Min(0.5f)] private float pressFade = 8f;
     [Tooltip("Outward finger travel (x rest radius) after which the grab counts as a full pull.")]
     [SerializeField, Range(0.01f, 0.5f)] private float pressDragThreshold = 0.08f;
@@ -107,7 +113,7 @@ public sealed class SoftBodyPhysics : MonoBehaviour
 
     [Header("Debug View (JellyCar Node Links)")]
     [Tooltip("Draws nodes, shell links and JellyCar cross-links directly in Game & Scene view.")]
-    [SerializeField] private bool showDebugLinks = true;
+    [SerializeField] private bool showDebugLinks = false;
     [SerializeField] private Color edgeLinkColor = new Color(0.2f, 0.95f, 0.35f, 0.95f);
     [SerializeField] private Color crossLinkColor = new Color(1f, 0.85f, 0.2f, 0.4f);
     [SerializeField] private Color nodeColor = new Color(1f, 1f, 1f, 0.95f);
@@ -158,9 +164,11 @@ public sealed class SoftBodyPhysics : MonoBehaviour
     private readonly Vector2[] grabPoint = new Vector2[MaxGrabSlots];
     private readonly Vector2[] grabStartFinger = new Vector2[MaxGrabSlots];
     private readonly float[] grabPull = new float[MaxGrabSlots];
+    private readonly bool[] grabLocked = new bool[MaxGrabSlots];
     private readonly float[] grabCreep = new float[MaxGrabSlots];
     private readonly Vector2[] grabNormal = new Vector2[MaxGrabSlots];
     private readonly Vector2[] grabErr = new Vector2[MaxGrabSlots];
+    private float pressAmountNow;
     private readonly float[] grabRadiusNow = new float[MaxGrabSlots];
     private float[] grabInfl;
     private int activeGrabCount;
@@ -481,7 +489,7 @@ public sealed class SoftBodyPhysics : MonoBehaviour
             ApplyGrabs(kGrab, physCos, physSin);
             SolveShell(kEdge, kBend, kCross);
             SmoothShape(smoothing);
-            SolveArea(kComp, kExp, areaTargetRatio);
+            SolveArea(kComp, kExp, areaTargetRatio + pressAreaGain * pressAmountNow);
             ProjectContacts();
         }
 
@@ -542,6 +550,7 @@ public sealed class SoftBodyPhysics : MonoBehaviour
             grabInfluence[i] = 0f;
 
         activeGrabCount = 0;
+        pressAmountNow = 0f;
         float maxTravel = 0f;
         for (int g = 0; g < MaxGrabSlots; g++)
         {
@@ -564,9 +573,8 @@ public sealed class SoftBodyPhysics : MonoBehaviour
             0.04f, 0.48f);
 
         float threshold = Mathf.Max(0.005f, pressDragThreshold * restRadius);
-        float creepMax = pressMaxDepth * restRadius;
-        float creepGrow = 1f - Mathf.Exp(-pressRate * dt);
-        float creepFade = 1f - Mathf.Exp(-pressFade * dt);
+        float holdGrow = 1f - Mathf.Exp(-pressRate * dt);
+        float holdFade = 1f - Mathf.Exp(-pressFade * dt);
         float maxStep = fingerFollowSpeed * dt;
         float invN = 1f / n;
 
@@ -583,22 +591,31 @@ public sealed class SoftBodyPhysics : MonoBehaviour
             outwardN = nLen > Tiny ? outwardN / nLen : Vector2.zero;
             grabNormal[g] = outwardN;
 
-            // Finger moving INTO the body = press (small dent). OUT of the body = pull (whole side).
-            float outward = Vector2.Dot(grabFinger[g] - grabStartFinger[g], outwardN);
-            float pull = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(outward / threshold));
+            // Mode from travel distance only (not direction). Small travel = press; past the threshold it
+            // locks to pull until release, so dragging a rim across the body never flips it back to press.
+            float travel = (grabFinger[g] - grabStartFinger[g]).magnitude;
+            if (travel > threshold)
+                grabLocked[g] = true;
+            float pullTarget = grabLocked[g] ? 1f : 0f;
+            float pull = Mathf.MoveTowards(grabPull[g], pullTarget, PullBlendSpeed * dt);
             grabPull[g] = pull;
 
+            // grabCreep = hold amount 0..1: grows while pressing, fades when pulling.
             if (pull < 0.5f)
-                grabCreep[g] += (creepMax - grabCreep[g]) * creepGrow;
+                grabCreep[g] += (1f - grabCreep[g]) * holdGrow;
             else
-                grabCreep[g] -= grabCreep[g] * creepFade;
+                grabCreep[g] -= grabCreep[g] * holdFade;
 
-            Vector2 desired = grabFinger[g] + grabOffset[g] - outwardN * grabCreep[g];
+            Vector2 desired = grabFinger[g] + grabOffset[g];
             Vector2 delta = desired - grabPoint[g];
             float len = delta.magnitude;
             if (len > maxStep && len > Tiny)
                 delta *= maxStep / len;
             grabPoint[g] += delta;
+
+            float press = (1f - pull) * grabCreep[g];
+            if (press > pressAmountNow)
+                pressAmountNow = press;
 
             float radius = Mathf.Lerp(pressArcRadius, pullRadius, pull);
             grabRadiusNow[g] = radius;
@@ -610,11 +627,12 @@ public sealed class SoftBodyPhysics : MonoBehaviour
                 float d = Mathf.Abs(i * invN - anchorArc);
                 if (d > 0.5f) d = 1f - d;
 
+                // The rim is only gripped while pulling; pressing never drags a rim toward the finger.
                 float inf = 0f;
                 if (d < radius)
                 {
                     float t = d / radius;
-                    inf = Mathf.Pow(Mathf.Max(0f, 1f - t * t), grabFalloffPower);
+                    inf = Mathf.Pow(Mathf.Max(0f, 1f - t * t), grabFalloffPower) * pull;
                 }
 
                 grabInfl[baseIdx + i] = inf;
@@ -688,6 +706,7 @@ public sealed class SoftBodyPhysics : MonoBehaviour
                 DampAfterRelease();
 
             grabActive[slot] = false;
+            grabLocked[slot] = false;
             grabPull[slot] = 0f;
             grabCreep[slot] = 0f;
             return true;
@@ -701,6 +720,7 @@ public sealed class SoftBodyPhysics : MonoBehaviour
             grabOffset[slot] = rimWorld - worldPosition;
             grabPoint[slot] = rimWorld;
             grabStartFinger[slot] = worldPosition;
+            grabLocked[slot] = false;
             grabPull[slot] = 0f;
             grabCreep[slot] = 0f;
 
@@ -824,6 +844,10 @@ public sealed class SoftBodyPhysics : MonoBehaviour
             goal.x = cos * q.x - sin * q.y + com.x;
             goal.y = sin * q.x + cos * q.y + com.y;
 
+            // Held finger = squash: rim goal is shifted away from the finger, nearer rim shifts more.
+            if (pressAmountNow > 0.001f)
+                goal += PressShift(goal);
+
             Vector2 toGoal = goal - positions[i];
             float dev = toGoal.magnitude;
             float rate = Mathf.Lerp(recoverRateMin, recoverRateMax, Mathf.Clamp01(dev / devRef));
@@ -841,6 +865,36 @@ public sealed class SoftBodyPhysics : MonoBehaviour
             // Shift previous alongside positions -> pure first-order viscoelastic creep (zero bounce).
             previous[i] += s;
         }
+    }
+
+    // Outward shift of a rest-goal point caused by held (pressing) fingers. Gaussian falloff with distance
+    // to the finger -> different press positions spread the rim by different amounts.
+    private Vector2 PressShift(Vector2 goal)
+    {
+        float maxExpand = pressMaxExpand * restRadius;
+        float reach = Mathf.Max(0.01f, pressReach * restRadius);
+        float invReachSq = 1f / (reach * reach);
+        Vector2 shift = Vector2.zero;
+
+        for (int g = 0; g < MaxGrabSlots; g++)
+        {
+            if (!grabActive[g])
+                continue;
+
+            float press = (1f - grabPull[g]) * grabCreep[g];
+            if (press <= 0.001f)
+                continue;
+
+            Vector2 diff = goal - grabFinger[g];
+            float dSq = diff.sqrMagnitude;
+            if (dSq < Tiny)
+                continue;
+
+            float d = Mathf.Sqrt(dSq);
+            shift += diff * (maxExpand * press * Mathf.Exp(-dSq * invReachSq) / d);
+        }
+
+        return shift;
     }
 
     private void ComputeShapeRotation(Vector2[] pts, out Vector2 com, out float cos, out float sin)
@@ -953,11 +1007,10 @@ public sealed class SoftBodyPhysics : MonoBehaviour
         else
             dir = (restOffsets[j] - restOffsets[i]).normalized;
 
-        float wi = 1f - 0.85f * grabInfluence[i];
-        float wj = 1f - 0.85f * grabInfluence[j];
+        // Full weight for both ends (even a gripped rim): fingers must not push a rim through the other side.
+        const float wi = 1f;
+        const float wj = 1f;
         float wSum = wi + wj;
-        if (wSum < Tiny)
-            return;
 
         // Push apart toward minDist (full strength k: this is a hard-ish floor, not a spring).
         Vector2 corr = dir * ((minDist - dist) * k / wSum);
@@ -1013,35 +1066,10 @@ public sealed class SoftBodyPhysics : MonoBehaviour
     {
         float groundLimit = groundY + particleRadius + 0.02f;
         int n = positions.Length;
-        float invN = 1f / n;
         for (int i = 0; i < n; i++)
         {
-            // Held (dented / pulled) nodes keep the finger shape; free nodes absorb the volume change.
+            // Pulled nodes keep the finger shape; free nodes absorb the volume change.
             float w = 1f - 0.92f * grabInfluence[i];
-
-            // Pressed spots: the displaced slime is pushed into a ring just outside the dent
-            // (gaussian around 1.5x dent radius), so the neighbours visibly bulge.
-            if (pressBulge > 0f)
-            {
-                float shoulder = 0f;
-                for (int g = 0; g < MaxGrabSlots; g++)
-                {
-                    if (!grabActive[g])
-                        continue;
-
-                    float press = 1f - grabPull[g];
-                    if (press <= 0.01f)
-                        continue;
-
-                    float d = Mathf.Abs(i * invN - grabArc[g]);
-                    if (d > 0.5f) d = 1f - d;
-
-                    float u = d / Mathf.Max(0.0001f, grabRadiusNow[g]) - 1.5f;
-                    shoulder += press * Mathf.Exp(-u * u * 2f);
-                }
-
-                w *= 1f + pressBulge * shoulder;
-            }
 
             bool touching = contactCount[i] > 0
                 || (useGroundCollision && positions[i].y <= groundLimit);

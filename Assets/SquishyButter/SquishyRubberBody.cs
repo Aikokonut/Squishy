@@ -10,7 +10,7 @@ public sealed class SquishyRubberBody : MonoBehaviour
     [SerializeField] private Sprite sourceSprite;
     [SerializeField] private Color tint = Color.white;
     [SerializeField] private bool useSpritePhysicsShape = true;
-    [SerializeField, Range(8, 256)] private int pointCount = 32;
+    [SerializeField, Range(8, 256)] private int pointCount = 64;
 
     [Header("Rubber")]
     [SerializeField, Range(1, 12)] private int solverIterations = 6;
