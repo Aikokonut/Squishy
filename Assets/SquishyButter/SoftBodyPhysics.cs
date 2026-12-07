@@ -17,6 +17,7 @@ public sealed class SoftBodyPhysics : MonoBehaviour
     private const int MaxContacts = 2;
     private const float Tiny = 0.0000001f;
     private const float PullBlendSpeed = 8f;
+    private const float GrabStretchKnee = 0.6f;
 
     [Header("Particles")]
     [SerializeField, Range(8, 64)] private int particleCount = 32;
@@ -64,6 +65,8 @@ public sealed class SoftBodyPhysics : MonoBehaviour
     [SerializeField, Range(0f, 1f)] private float grabStiffness = 0.88f;
     [Tooltip("Max speed (m/s) the grabbed point follows the finger. Lower = heavier.")]
     [SerializeField, Min(1f)] private float fingerFollowSpeed = 35f;
+    [Tooltip("Max distance (x rest radius) a rim can be pulled from its rest position. It resists more and more near the limit.")]
+    [SerializeField, Range(0.1f, 1.5f)] private float maxGrabStretch = 0.5f;
     [Tooltip("Pull influence half-width along the perimeter (0.12 = ~24% of it). Smaller = pointier bulge.")]
     [SerializeField, Range(0.05f, 0.45f)] private float grabRadius = 0.12f;
     [Tooltip("Extra shared radius added symmetrically to all fingers on strong pulls.")]
@@ -576,7 +579,14 @@ public sealed class SoftBodyPhysics : MonoBehaviour
         float holdGrow = 1f - Mathf.Exp(-pressRate * dt);
         float holdFade = 1f - Mathf.Exp(-pressFade * dt);
         float maxStep = fingerFollowSpeed * dt;
+        float maxStretch = Mathf.Max(0.01f, maxGrabStretch * restRadius);
+        float knee = maxStretch * GrabStretchKnee;
         float invN = 1f / n;
+
+        Vector2 com = Vector2.zero;
+        for (int i = 0; i < n; i++)
+            com += positions[i];
+        com /= n;
 
         for (int g = 0; g < MaxGrabSlots; g++)
         {
@@ -612,6 +622,21 @@ public sealed class SoftBodyPhysics : MonoBehaviour
             if (len > maxStep && len > Tiny)
                 delta *= maxStep / len;
             grabPoint[g] += delta;
+
+            // Pull limit: free up to the knee, then it resists more and more and never passes maxStretch
+            // (rubber-band feel, no hard stop). Measured from where the rest shape wants this rim.
+            Vector2 rr = grabRestAnchor[g];
+            Vector2 restAnchorNow;
+            restAnchorNow.x = physCos * rr.x - physSin * rr.y + com.x;
+            restAnchorNow.y = physSin * rr.x + physCos * rr.y + com.y;
+            Vector2 stretch = grabPoint[g] - restAnchorNow;
+            float stretchLen = stretch.magnitude;
+            if (stretchLen > knee && stretchLen > Tiny)
+            {
+                float room = maxStretch - knee;
+                float soft = knee + room * (1f - Mathf.Exp(-(stretchLen - knee) / room));
+                grabPoint[g] = restAnchorNow + stretch * (soft / stretchLen);
+            }
 
             float press = (1f - pull) * grabCreep[g];
             if (press > pressAmountNow)
